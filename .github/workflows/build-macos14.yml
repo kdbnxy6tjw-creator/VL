@@ -29,8 +29,8 @@ jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-26' }}
     env:
-      BUILD_DIR: ${{ runner.temp }}/voltwarden-build
-      APP_PATH: ${{ runner.temp }}/VoltWarden.app
+      BUILD_DIR: ${{ github.workspace }}/voltwarden-build
+      APP_PATH: ${{ github.workspace }}/VoltWarden.app
       SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY || '-' }}
       MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
