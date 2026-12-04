@@ -905,10 +905,8 @@ private struct ActionButton:
                     isActive
                     ? tint
                         .opacity(0.16)
-                    : nil,
+                    : nil
 
-                interactive:
-                    true
             )
             .animation(
                 reduceMotion ? nil : .easeInOut(duration: 0.26),
