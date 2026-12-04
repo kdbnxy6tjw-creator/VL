@@ -203,6 +203,7 @@ final class ServiceDelegate:
         guard SecCodeCopyStaticCode(ownCode, [], &staticCode) == errSecSuccess else {
             return nil
         }
+        guard let staticCode else { return nil }
         var signingInfo: CFDictionary?
         guard SecCodeCopySigningInformation(
             staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &signingInfo
