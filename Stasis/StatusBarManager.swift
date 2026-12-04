@@ -112,6 +112,10 @@ class StatusBarManager: NSObject, NSPopoverDelegate {
 }
 
 private final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
+    // Workaround: Swift 6.2/6.3 EarlyPerfInliner crashes on the synthesized
+    // deinit of NSHostingView subclasses (swiftlang/swift#87736, #90385).
+    @_optimize(none)
+    deinit {}
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
