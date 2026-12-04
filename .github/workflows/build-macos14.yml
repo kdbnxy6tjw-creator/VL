@@ -1,0 +1,164 @@
+name: Build macOS 14.8 app
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner image (needs Xcode 26 / Swift 6.2)"
+        type: string
+        default: macos-26
+        required: false
+      run_tests:
+        description: "Run swift test as well"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    env:
+      BUILD_DIR: ${{ runner.temp }}/voltwarden-build
+      APP_PATH: ${{ runner.temp }}/VoltWarden.app
+      SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY || '-' }}
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          latest=""
+          for candidate in /Applications/Xcode*.app; do
+            [[ -e "$candidate" ]] || continue
+            latest="$candidate"
+          done
+          if [[ -z "$latest" ]]; then
+            echo "::error::找不到 Xcode。"
+            exit 1
+          fi
+          echo "Using $latest"
+          sudo xcode-select --switch "$latest"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+
+      - name: Check Swift toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          if ! swift -version 2>&1 | grep -Eq 'Swift version (6\.[2-9]|[7-9])'; then
+            echo "::error::需要 Swift 6.2 或更高（Xcode 26+）。把 workflow 的 runner 换成 macos-26 后重跑。"
+            exit 1
+          fi
+
+      - name: Import signing certificate (optional)
+        if: env.MACOS_CERTIFICATE_P12 != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$MACOS_CERTIFICATE_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$MACOS_CERTIFICATE_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: -s -k "$MACOS_CERTIFICATE_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" \
+            $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning
+
+      - name: Build and package app
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Signing identity: $SIGN_IDENTITY"
+          bash scripts/package-app.sh "$BUILD_DIR" "$APP_PATH"
+
+      - name: Run tests (optional)
+        if: inputs.run_tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test -c release --scratch-path "$BUILD_DIR"
+
+      - name: Verify bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/vtool -show-build "$APP_PATH/Contents/MacOS/stasis"
+          /usr/bin/lipo -archs "$APP_PATH/Contents/MacOS/stasis"
+          /usr/bin/lipo -archs "$APP_PATH/Contents/Library/LaunchDaemons/charging-helper"
+          /usr/bin/codesign -dv --verbose=4 "$APP_PATH" 2>&1 || true
+          /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          /usr/bin/plutil -p "$APP_PATH/Contents/Info.plist"
+          test -x "$APP_PATH/Contents/Library/LaunchDaemons/charging-helper"
+
+      - name: Package zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")"
+          NAME="VoltWarden-v${VERSION}-arm64"
+          cd "$RUNNER_TEMP"
+          ditto -c -k --sequesterRsrc --keepParent VoltWarden.app "$NAME.zip"
+          shasum -a 256 "$NAME.zip" > "$NAME.sha256"
+          cat "$NAME.sha256"
+          {
+            echo "ARCHIVE=$RUNNER_TEMP/$NAME.zip"
+            echo "ARCHIVE_SHA=$RUNNER_TEMP/$NAME.sha256"
+            echo "ARCHIVE_NAME=$NAME"
+          } >> "$GITHUB_ENV"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARCHIVE_NAME }}-${{ github.sha }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE_SHA }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create release (tag push only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            "$ARCHIVE" \
+            "$ARCHIVE_SHA" \
+            --title "VoltWarden ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --target "${GITHUB_SHA}"
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### VoltWarden build"
+            echo
+            echo "- runner: \`${{ inputs.runner || 'macos-26' }}\`"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- artifact: \`${ARCHIVE_NAME:-not produced}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
