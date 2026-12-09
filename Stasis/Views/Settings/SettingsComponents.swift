@@ -62,8 +62,12 @@ struct SettingsCard<Content: View>: View {
             VStack(spacing: 0, content: content)
                 .padding(.horizontal, 16)
                 .background(
-                    Color(nsColor: .controlBackgroundColor).opacity(reduceTransparency ? 1 : 0.72),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(reduceTransparency ? 1 : 0.72))
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(reduceTransparency ? Color.clear : StasisCardTint.color)
+                    }
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)

@@ -3,17 +3,15 @@ import SwiftUI
 /*
  统一的轻量毛玻璃表面。
 
- 之前是两套渲染路径：
- macOS 26 走 Liquid Glass（glassEffect + GlassEffectContainer），
- 旧系统走 .thinMaterial，观感不一致，而且面板里每张卡片
- 各开一层实时背景模糊 + 外阴影，打开菜单第一帧最贵。
-
- 现在只有一套：
- - 模糊只由容器提供（菜单面板一层 .ultraThinMaterial），整屏只算一次；
- - 卡片只是半透明色 + 一层渐变描边，不再叠模糊、不叠阴影。
-
- 这样既保留毛玻璃观感，也不会因为卡片数量增加而线性变慢。
+ 模糊只由容器提供（菜单面板一层 .ultraThinMaterial），整屏只算一次；
+ 卡片是半透明色 + 一层统一极淡冷色 + 渐变描边，不再叠模糊、不叠阴影。
  */
+
+/// 所有卡片共用的极淡底色：冷蓝灰，不含黄/橙，
+/// 低电量时整张卡片也不会发黄。想更明显只改这一个 opacity。
+enum StasisCardTint {
+    static let color = Color(red: 0.45, green: 0.58, blue: 0.72).opacity(0.11)
+}
 
 private struct StasisFrostedModifier: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -41,6 +39,9 @@ private struct StasisFrostedModifier: ViewModifier {
                         .fill(Color(nsColor: .controlBackgroundColor).opacity(0.45))
                 }
                 .background {
+                    shape.fill(StasisCardTint.color)
+                }
+                .background {
                     if let tint {
                         shape.fill(tint)
                     }
@@ -65,7 +66,7 @@ private struct StasisFrostedModifier: ViewModifier {
 }
 
 extension View {
-    /// 卡片表面：半透明底 + 渐变描边，不新增背景模糊。
+    /// 卡片表面：半透明底 + 统一淡色 + 渐变描边，不新增背景模糊。
     func stasisFrosted(
         cornerRadius: CGFloat = 16,
         tint: Color? = nil

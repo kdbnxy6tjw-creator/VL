@@ -124,27 +124,16 @@ struct StatusBarContentView: View {
     @Default(.batteryPercentageDisplayLocation) var percentageDisplayLocation
     @Default(.showBatteryStateInStatusIcon) var showState
 
-    private var iconState: BatteryIconState {
-        BatteryIconState.make(
-            percent: viewModel.displayPercentage,
-            isCharging: viewModel.chargingMode == .charging,
-            isHolding: viewModel.chargingMode == .pluggedIn,
-            isLowPowerMode: viewModel.isLowPowerModeEnabled
-        )
-    }
-
     var body: some View {
-        HStack(spacing: 4) {
-            if percentageDisplayLocation == .nextToIcon {
-                Text("\(min(100, max(0, viewModel.displayPercentage)))%")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-            }
-            // 28pt 与旧自绘轮廓同宽，statusItem.length 的 79/46 不用改。
-            StatusBarSymbolView(state: iconState, showBadge: showState)
-                .font(.system(size: 15, weight: .regular))
-                .frame(width: 28)
-        }
+        BatteryIndicatorView(
+            batteryLevel: viewModel.displayPercentage,
+            chargingMode: viewModel.chargingMode,
+            powerSource: viewModel.powerSource,
+            adapterConnected: viewModel.adapterConnected,
+            isLowPowerModeEnabled: viewModel.isLowPowerModeEnabled,
+            percentageDisplayLocation: percentageDisplayLocation,
+            showState: showState
+        )
         .fixedSize()
         .offset(y: -1)
     }

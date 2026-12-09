@@ -293,7 +293,7 @@ private struct FlowNode: View {
                 .monospacedDigit()
         }
         .frame(width: 82, height: 48)
-        .stasisFrosted(cornerRadius: 13, tint: tint.opacity(0.10))
+        .stasisFrosted(cornerRadius: 13, tint: nil)
     }
 }
 

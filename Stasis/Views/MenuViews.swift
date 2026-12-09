@@ -204,7 +204,7 @@ struct DashboardMenuView: View {
             }
         }
         .padding(14)
-        .stasisFrosted(cornerRadius: 18, tint: batteryColor.opacity(0.14))
+        .stasisFrosted(cornerRadius: 18, tint: nil)
     }
 
     private var overviewGrid: some View {
@@ -433,7 +433,7 @@ struct DashboardMenuView: View {
         .padding(13)
         .stasisFrosted(
             cornerRadius: 18,
-            tint: .green.opacity(0.12)
+            tint: nil
         )
         .animation(
             reduceMotion ? nil : .easeInOut(duration: 0.28),
@@ -517,7 +517,7 @@ struct DashboardMenuView: View {
         .padding(14)
         .stasisFrosted(
             cornerRadius: 18,
-            tint: .cyan.opacity(0.12)
+            tint: nil
         )
     }
 
@@ -803,7 +803,7 @@ private struct MetricCard:
         )
         .stasisFrosted(
             cornerRadius: 15,
-            tint: tint.opacity(0.10)
+            tint: nil
         )
     }
 }
