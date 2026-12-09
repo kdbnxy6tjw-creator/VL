@@ -25,9 +25,10 @@ enum BatteryIconState {
     }
 }
 
+/// NSImage 是 MainActor 隔离的；整组名字只在主线程解析一次，
+/// 菜单栏每次刷新重绘 body 时不再重复创建 NSImage。
+@MainActor
 enum BatterySymbol {
-    /// Image(systemName:) 遇到不存在的名字会静默变空白，
-    /// 所以先用 NSImage 探测，取第一个真实存在的符号名。
     static func firstAvailable(_ names: [String]) -> String? {
         for name in names {
             if NSImage(systemSymbolName: name,
@@ -38,78 +39,90 @@ enum BatterySymbol {
         return nil
     }
 
-    /// 老名字（battery.0/25/50/75/100）在 14.8.9 一定在；
-    /// percent 后缀是较新系统的命名，放后面兜底。
-    static func levelNames(_ percent: Int) -> [String] {
-        let p: String
+    static let fallback = "battery.100"
+
+    static let chargingName: String = firstAvailable([
+        "battery.100.bolt", "battery.100percent.bolt"
+    ]) ?? fallback
+
+    static let chargedName: String = firstAvailable([
+        "battery.100", "battery.100percent"
+    ]) ?? fallback
+
+    /// 五个档位各解析一次；老名字在 14.8.9 一定在，percent 后缀是新系统。
+    static let levelNames: [String] = ["0", "25", "50", "75", "100"].map { bucket in
+        firstAvailable(["battery.\(bucket)", "battery.\(bucket)percent"]) ?? fallback
+    }
+
+    static let holdingBadge: String? = firstAvailable(["pause.fill", "pause.circle.fill"])
+    static let lowPowerBadge: String? = firstAvailable(["bolt.fill", "leaf.fill"])
+    static let unknownBadge: String? = firstAvailable(["questionmark"])
+    static let boltBadge: String? = firstAvailable(["bolt.fill"])
+
+    static func name(forLevel percent: Int) -> String {
         switch percent {
-        case 88...:    p = "100"
-        case 63..<88:  p = "75"
-        case 38..<63:  p = "50"
-        case 13..<38:  p = "25"
-        default:       p = "0"
+        case 88...:   return levelNames[4]
+        case 63..<88: return levelNames[3]
+        case 38..<63: return levelNames[2]
+        case 13..<38: return levelNames[1]
+        default:      return levelNames[0]
         }
-        return ["battery.\(p)", "battery.\(p)percent",
-                "battery.100", "battery.100percent"]
     }
 
     static func mainName(for state: BatteryIconState) -> String {
-        let names: [String]
         switch state {
         case .charging:
-            names = ["battery.100.bolt", "battery.100percent.bolt",
-                     "battery.100", "battery.100percent"]
-        case .charged:
-            names = ["battery.100", "battery.100percent"]
+            return chargingName == fallback ? name(forLevel: 100) : chargingName
+        case .charged, .unknown:
+            return chargedName
         case .holding(let p), .onBattery(let p), .lowPowerMode(let p):
-            names = levelNames(p)
-        case .unknown:
-            names = ["battery.100", "battery.100percent"]
+            return name(forLevel: p)
         }
-        return firstAvailable(names) ?? "battery.100"
     }
 
     static func badgeName(for state: BatteryIconState) -> String? {
         switch state {
-        case .holding:
-            return firstAvailable(["pause.fill", "pause.circle.fill"])
-        case .lowPowerMode:
-            return firstAvailable(["bolt.fill", "leaf.fill"])
-        case .unknown:
-            return firstAvailable(["questionmark"])
-        default:
-            return nil
+        case .charging:
+            // 系统没有专门的充电电池符号时，用闪电徽标补上状态。
+            return chargingName == fallback ? boltBadge : nil
+        case .holding:   return holdingBadge
+        case .lowPowerMode: return lowPowerBadge
+        case .unknown:   return unknownBadge
+        default:         return nil
         }
     }
 }
 
 /// NSHostingView 架构下，状态栏图标用这个 SwiftUI 视图。
-/// 单色 + .primary，菜单栏浅色/深色都跟相邻系统图标一个调子。
+/// 用 AppKit 的动态 labelColor，菜单栏深浅外观切换时自动跟着变。
 struct StatusBarSymbolView: View {
     let state: BatteryIconState
+    var showBadge: Bool = true
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Image(systemName: BatterySymbol.mainName(for: state))
                 .symbolRenderingMode(.monochrome)
-            if let badge = BatterySymbol.badgeName(for: state) {
-                Image(systemName: badge)
-                    .symbolRenderingMode(.monochrome)
-                    .font(.system(size: 7, weight: .bold))
-                    .offset(x: 3, y: 3)
+            if showBadge {
+                if let badge = BatterySymbol.badgeName(for: state) {
+                    Image(systemName: badge)
+                        .symbolRenderingMode(.monochrome)
+                        .font(.system(size: 7, weight: .bold))
+                        .offset(x: 3, y: 3)
+                }
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(Color(nsColor: .labelColor))
         .accessibilityLabel(Text("Battery status"))
     }
 }
 
 /// 若以后改回 NSStatusItem.button.image，用这个更像原生：
 /// isTemplate 交给系统按菜单栏外观着色。
+@MainActor
 enum StatusBarTemplateImage {
     static func image(for state: BatteryIconState) -> NSImage {
-        let name = BatterySymbol.mainName(for: state)
-        let image = NSImage(systemSymbolName: name,
+        let image = NSImage(systemSymbolName: BatterySymbol.mainName(for: state),
                             accessibilityDescription: "Battery status")
             ?? NSImage()
         image.isTemplate = true
