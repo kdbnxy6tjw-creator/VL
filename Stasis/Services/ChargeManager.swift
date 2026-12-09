@@ -155,11 +155,16 @@ class ChargeManager {
         nativeCoordinator: NativeChargeLimitCoordinator? = nil,
         startObserving: Bool = true,
         sleepAssertionHandler: ((Bool) -> Void)? = nil,
-        record: @escaping (String, String) -> Void = { ControlDiagnostics.shared.record($0, $1) }
+        record: ((String, String) -> Void)? = nil
     ) {
         self.batteryService = batteryService
         self.sleepAssertionHandler = sleepAssertionHandler
-        self.record = record
+        // Default argument expressions are evaluated outside the actor context.
+        self.record = record ?? { category, message in
+            Task { @MainActor in
+                ControlDiagnostics.shared.record(category, message)
+            }
+        }
 
         self.nativeChargeLimitCoordinator =
             nativeCoordinator ?? NativeChargeLimitCoordinator(
