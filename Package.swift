@@ -59,6 +59,7 @@ let package = Package(
             path: "Stasis",
             exclude: ["Assets.xcassets", "L10n"],
             swiftSettings: [
+                .defaultIsolation(MainActor.self),
                 // Swift 6 语言模式下 @isolated(any) reabstraction thunk 会触发
                 // IRGen SmallVector 溢出 (swiftlang/swift#88027, #91702)，
                 // Swift 6.4 才修；期间该 target 用 Swift 5 语言模式编译。
