@@ -119,7 +119,7 @@ jobs:
           VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")"
           NAME="VoltWarden-v${VERSION}-arm64"
           cd "$RUNNER_TEMP"
-          ditto -c -k --sequesterRsrc --keepParent VoltWarden.app "$NAME.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$NAME.zip"
           shasum -a 256 "$NAME.zip" > "$NAME.sha256"
           cat "$NAME.sha256"
           {
