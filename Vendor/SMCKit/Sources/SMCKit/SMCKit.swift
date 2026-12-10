@@ -98,10 +98,9 @@ public final class SMCKit: Sendable {
     public func writeData(_ key: FourCharCode, _ value: Data) throws {
         let keyInfo = try getKeyInformation(key)
 
-        guard keyInfo.type == DataTypes.HexData.type else {
-            throw SMCError.dataTypeMismatch(key: key.toString())
-        }
-
+        // CHTE 在这台 M1 上是 ui32 (size 4)，CHIE 是 hex_ (size 1)。
+        // 按各自真实 KeyInfo 类型写入；旧实现强制要求 hex_，
+        // 使 CHTE 在 Swift 层即被拒绝，禁充从未真正写入 SMC。
         guard value.count == keyInfo.size else {
             throw SMCError.invalidDataSize(
                 key: key.toString(),
